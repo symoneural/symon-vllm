@@ -66,6 +66,22 @@ USE_PRECOMPILED_RUST_FRONTEND = (
 )
 
 
+# One consumer GPU (RTX 40/50 series): minimal packages, and no kernels that only
+# data-center GPUs or a few very large models use.
+VLLM_SLIM = os.getenv("VLLM_SLIM", "0") == "1"
+SLIM_SKIPPED_EXTENSIONS = {
+    "vllm.vllm_flash_attn._vllm_fa3_C",
+    "vllm.vllm_flash_attn._vllm_fa4_cutedsl_C",
+    "vllm._flashmla_C",
+    "vllm._flashmla_extension_C",
+    "vllm._deepselect_C",
+    "vllm._deep_gemm_C",
+    "vllm._flashkda_C",
+    "vllm.fmha_sm100",
+    "vllm.tml_fa4",
+}
+
+
 def should_require_rust_frontend() -> bool:
     value = os.getenv("VLLM_REQUIRE_RUST_FRONTEND", "")
     return value.lower() not in ("", "0", "false", "no")
@@ -1491,7 +1507,9 @@ def get_requirements() -> list[str]:
                 resolved_requirements.append(line)
         return resolved_requirements
 
-    if _no_device():
+    if VLLM_SLIM:
+        requirements = _read_requirements("slim.txt")
+    elif _no_device():
         requirements = _read_requirements("common.txt")
     elif _is_cuda():
         requirements = _read_requirements("cuda.txt")
@@ -1691,6 +1709,9 @@ for rust_extension_path in get_precompiled_rust_extension_paths():
 
 if _no_device():
     ext_modules = []
+
+if VLLM_SLIM:
+    ext_modules = [e for e in ext_modules if e.name not in SLIM_SKIPPED_EXTENSIONS]
 
 if not ext_modules:
     cmdclass = {}

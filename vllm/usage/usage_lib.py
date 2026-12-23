@@ -13,7 +13,6 @@ from threading import Thread
 from typing import Any
 from uuid import uuid4
 
-import cpuinfo
 import psutil
 import requests
 import torch
@@ -219,6 +218,8 @@ class UsageMessage:
         self.architecture = platform.machine()
         self.platform = platform.platform()
         self.total_memory = psutil.virtual_memory().total
+
+        import cpuinfo
 
         info = cpuinfo.get_cpu_info()
         self.num_cpu = info.get("count", None)
