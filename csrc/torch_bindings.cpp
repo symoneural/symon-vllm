@@ -434,6 +434,7 @@ STABLE_TORCH_LIBRARY_FRAGMENT(_C, ops) {
       "bool is_neox, Tensor? position_ids, "
       "int forced_token_heads_per_warp=-1) -> ()");
 
+#ifndef VLLM_SLIM
   // q_head_padded is the padded Q head count of the returned tensor, or 0 to
   // do the KV insert alone and return an empty tensor.  The Q knobs are
   // independent: apply_q_norm and apply_q_rope each drop that step for Q
@@ -516,6 +517,7 @@ STABLE_TORCH_LIBRARY_FRAGMENT(_C, ops) {
       "Tensor! mqa_q, Tensor! k_cache, Tensor slot_mapping, "
       "int cache_block_size, Tensor? position_ids=None, "
       "Tensor? cos_sin_cache=None) -> ()");
+#endif
 
 #ifndef USE_ROCM
   ops.def(
@@ -537,6 +539,7 @@ STABLE_TORCH_LIBRARY_FRAGMENT(_C, ops) {
       "Tensor? k_scale=None, Tensor? v_scale=None) -> ()");
 #endif
 
+#ifndef VLLM_SLIM
   ops.def(
       "fused_muse_spark_qknorm_rope_kv_insert("
       "Tensor! qkv, Tensor positions, int num_heads, int num_kv_heads, "
@@ -570,6 +573,7 @@ STABLE_TORCH_LIBRARY_FRAGMENT(_C, ops) {
       "Tensor positions, Tensor slot_mapping, Tensor! kv_cache, "
       "Tensor cache_offsets, Tensor k_scale, Tensor scale_offsets, "
       "int rotary_dim, float eps, str kv_cache_dtype) -> ()");
+#endif
 
 #ifdef VLLM_ENABLE_FUSED_KDA_DECODE
   ops.def(
@@ -734,9 +738,11 @@ STABLE_TORCH_LIBRARY_FRAGMENT(_C, ops) {
       "y_q, Tensor! y_s, bool use_ue8m0, float? clamp_limit=None) -> ()");
   ops.def("weak_ref_tensor(Tensor input) -> Tensor");
 
+#ifndef VLLM_SLIM
   ops.def(
       "muse_spark_mul_tanh_soft_cap(Tensor! out, Tensor input, "
       "float multiplier, float soft_cap_temp) -> ()");
+#endif
 
   // Activation function used in SwiGLU.
   ops.def("silu_and_mul(Tensor! result, Tensor input) -> ()");
@@ -930,6 +936,7 @@ STABLE_TORCH_LIBRARY_IMPL(_C, CUDA, ops) {
   ops.impl("rotary_embedding", TORCH_BOX(&rotary_embedding));
   ops.impl("rotary_embedding_out", TORCH_BOX(&rotary_embedding_out));
   ops.impl("fused_qk_norm_rope", TORCH_BOX(&fused_qk_norm_rope));
+#ifndef VLLM_SLIM
   ops.impl("fused_deepseek_v4_kv_rope_insert",
            TORCH_BOX(&fused_deepseek_v4_kv_rope_insert));
   ops.impl("fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
@@ -956,17 +963,20 @@ STABLE_TORCH_LIBRARY_IMPL(_C, CUDA, ops) {
            TORCH_BOX(&fused_kimi_k3_mla_decode_q_concat_kv_cache_fp8_insert));
   ops.impl("fused_kimi_k3_mla_decode_q_concat_ds_mla_insert",
            TORCH_BOX(&fused_kimi_k3_mla_decode_q_concat_ds_mla_insert));
+#endif
 #ifndef USE_ROCM
   ops.impl("minimax_allreduce_rms_qk", TORCH_BOX(&minimax_allreduce_rms_qk));
   ops.impl("fused_qknorm_rope_cache",
            TORCH_BOX(&vllm::fused_qknorm_rope_cache));
 #endif
+#ifndef VLLM_SLIM
   ops.impl("fused_muse_spark_qknorm_rope_kv_insert",
            TORCH_BOX(&fused_muse_spark_qknorm_rope_kv_insert));
   ops.impl("fused_minimax_m3_qknorm_rope_kv_insert",
            TORCH_BOX(&fused_minimax_m3_qknorm_rope_kv_insert));
   ops.impl("fused_minimax_m3_dspark_context_kv",
            TORCH_BOX(&fused_minimax_m3_dspark_context_kv));
+#endif
 #ifdef VLLM_ENABLE_FUSED_KDA_DECODE
   ops.impl("fused_kda_decode", TORCH_BOX(&fused_kda_decode));
 #endif
@@ -1020,8 +1030,10 @@ STABLE_TORCH_LIBRARY_IMPL(_C, CUDA, ops) {
            TORCH_BOX(&persistent_masked_m_silu_mul_quant));
   ops.impl("weak_ref_tensor", TORCH_BOX(&weak_ref_tensor));
   ops.impl("silu_and_mul_quant", TORCH_BOX(&silu_and_mul_quant));
+#ifndef VLLM_SLIM
   ops.impl("muse_spark_mul_tanh_soft_cap",
            TORCH_BOX(&muse_spark_mul_tanh_soft_cap));
+#endif
   ops.impl("silu_and_mul", TORCH_BOX(&silu_and_mul));
   ops.impl("mul_and_silu", TORCH_BOX(&mul_and_silu));
   ops.impl("gelu_and_mul", TORCH_BOX(&gelu_and_mul));

@@ -286,6 +286,7 @@ class cmake_build_ext(build_ext):
         cmake_args = [
             f"-DCMAKE_BUILD_TYPE={cfg}",
             f"-DVLLM_TARGET_DEVICE={VLLM_TARGET_DEVICE}",
+            f"-DVLLM_SLIM={int(VLLM_SLIM)}",
         ]
 
         verbose = envs.VERBOSE

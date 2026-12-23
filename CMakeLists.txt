@@ -465,6 +465,13 @@ if(VLLM_GPU_LANG STREQUAL "CUDA" OR VLLM_GPU_LANG STREQUAL "HIP")
     "csrc/fused_kimi_k3_mla_key_concat_kv_cache_kernel.cu"
     "csrc/hisparse_kernels.cu")
 
+  # Kernels of single very large models, see VLLM_SLIM in setup.py.
+  if(VLLM_SLIM)
+    list(FILTER VLLM_STABLE_EXT_SRC EXCLUDE REGEX
+      "muse_spark|fused_deepseek_v4|fused_kimi_k3")
+    list(APPEND VLLM_STABLE_EXT_DEFINES VLLM_SLIM=1)
+  endif()
+
   if(VLLM_GPU_LANG STREQUAL "HIP")
     list(APPEND VLLM_STABLE_EXT_SRC
       "csrc/fused_minimax_m3_qknorm_rope_kv_insert_kernel.cu"
@@ -561,11 +568,13 @@ if(VLLM_GPU_LANG STREQUAL "CUDA" OR VLLM_GPU_LANG STREQUAL "HIP")
       CUDA_ARCHS "${CUDA_ARCHS}")
 
     # NVFP4 conversion uses family-specific instructions on SM10x/11x.
-    optional_cuda_sources(minimax_m3_fused
-      ARCHS ALL
-      PREFER_ARCHS ${SM100_ARCHS}
-      SRCS "csrc/fused_minimax_m3_qknorm_rope_kv_insert_kernel.cu"
-    )
+    if(NOT VLLM_SLIM)
+      optional_cuda_sources(minimax_m3_fused
+        ARCHS ALL
+        PREFER_ARCHS ${SM100_ARCHS}
+        SRCS "csrc/fused_minimax_m3_qknorm_rope_kv_insert_kernel.cu"
+      )
+    endif()
 
     # The packed f32x2 path needs an sm_103a image (see GDN_HAS_F32X2).
     optional_cuda_sources(gdn_prefill_conv
@@ -761,12 +770,14 @@ if(VLLM_GPU_LANG STREQUAL "CUDA" OR VLLM_GPU_LANG STREQUAL "HIP")
       "${CUTLASS_DIR}/examples/common"
   )
 
-  optional_cuda_sources(fused_kda_decode
-    ARCHS 13.0: 9.0a 10.0f 12.0f
-    SRCS "csrc/kimi_k3/fused_kda_decode_kernel.cu"
-    DEFINES VLLM_ENABLE_FUSED_KDA_DECODE=1
-    COMPILE_OPTIONS --use_fast_math
-  )
+  if(NOT VLLM_SLIM)
+    optional_cuda_sources(fused_kda_decode
+      ARCHS 13.0: 9.0a 10.0f 12.0f
+      SRCS "csrc/kimi_k3/fused_kda_decode_kernel.cu"
+      DEFINES VLLM_ENABLE_FUSED_KDA_DECODE=1
+      COMPILE_OPTIONS --use_fast_math
+    )
+  endif()
 
   # The fused GDN decode kernel needs only cp.async and BF16 math; only its
   # family-specific targets need CUDA 13.0.
