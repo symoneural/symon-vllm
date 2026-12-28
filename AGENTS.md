@@ -1,72 +1,132 @@
-# Agent Instructions for vLLM
+# AGENTS.md — SyMoNeuRaL Organization Master Rulebook
 
-## Design Principles
+Applies to the entire `symoneural` GitHub organization (all 34 repositories) and
+local bare-metal workspace under `/home/google/Desktop/Antigravity-Projects/symoneural-org/`.
 
-This is your project and your codebase: you will maintain it for a long time, over which a high volume of changes will be made. When making a change for a particular purpose, consider how maintainability would be affected if hundreds of similar changes were made every week. It is crucial to keep the design clean and complexity to a minimum.
+Every AI coding agent (Antigravity, Codex, Claude, or any other tool) and human
+contributor MUST follow these non-negotiable rules before editing or running code.
 
-### New Features and Functionality
+---
 
-Avoid "bolting on" new functionality to the existing structure; think deeply about how it can be incorporated in the cleanest and least invasive way. For example, would it make sense to generalize something existing that is similar or analogous? Look for unification opportunities. Use abstractions sparingly, where they provide a significant benefit.
+## 1. Non-Negotiable Architecture Rules
 
-Treat core parts and paths of the code much more carefully than others. Changes for uncommon or non-default functionality must introduce no, or extremely minimal, code in the core files below; encapsulate the corresponding logic separately.
+### 1.1 Bare-Metal Only (Zero Docker / Zero Containers)
+- All SyMoNeuRaL workloads run directly on bare-metal Linux (Arch Linux, NVIDIA
+  RTX 5070 Ti 16 GiB VRAM) behind our private firewall.
+- NEVER create `docker-compose.yml`, Dockerfiles, or container wrappers.
+- Use native Linux binaries, shared virtual environments (`/home/google/stacks/.venv-src`),
+  POSIX named pipes (`/tmp/symon-pipes`), and shared memory (`/dev/shm/symon`).
 
-#### Core Files
+### 1.2 Zero-HTTP Local Data Plane (`stdio` Binary Piping & `/dev/shm`)
+- NEVER use HTTP, REST, FastAPI, or OpenAI-compatible web endpoints for local
+  video frame transport, AI quantization/inference data transport, or local
+  storage-to-encoder transfers behind our private firewall.
+- All local machine-to-machine data between MinIO S3, FFmpeg, AI vision/quantization
+  models, and SVT-AV1 MUST use zero-HTTP `stdio` binary piping (`stdin` / `stdout`
+  via `sys.stdin.buffer` / `sys.stdout.buffer` or POSIX named pipes in
+  `/tmp/symon-pipes`) or `/dev/shm/symon` shared memory.
+- Reference zero-HTTP pipeline shape:
+  `mc cat / rclone cat -> ffmpeg -f rawvideo - | symon-pulse stdio worker | SvtAv1EncApp -i stdin ...`
+- For native C++ `llama.cpp` + `mtmd` multimodal vision inference, invoke
+  `symon-stdio` (isolated FD 1 via `dup`, zero TCP sockets, zero HTTP ports).
 
-Most critical (all under `vllm/`): [`v1/engine/core.py`](vllm/v1/engine/core.py), [`v1/core/sched/scheduler.py`](vllm/v1/core/sched/scheduler.py), [`v1/core/sched/async_scheduler.py`](vllm/v1/core/sched/async_scheduler.py), [`v1/worker/gpu/model_runner.py`](vllm/v1/worker/gpu/model_runner.py), [`v1/worker/gpu/input_batch.py`](vllm/v1/worker/gpu/input_batch.py), [`v1/worker/gpu/async_utils.py`](vllm/v1/worker/gpu/async_utils.py), [`v1/worker/gpu/block_table.py`](vllm/v1/worker/gpu/block_table.py), [`v1/worker/gpu/buffer_utils.py`](vllm/v1/worker/gpu/buffer_utils.py), [`v1/worker/gpu/sample/`](vllm/v1/worker/gpu/sample).
+### 1.3 Reuse Existing `symoneural` Stack (Zero Generic Placeholder Wrappers)
+- NEVER write generic placeholder AI wrappers or stub model servers from scratch.
+- Always reuse our verified local `symoneural` repositories and patterns:
+  - **Studio, VRAM Fit, Shared PyTorch & S3 Sync:**
+    `/home/google/Desktop/Antigravity-Projects/symon-long-context-studio` (branch
+    `feat/symon-compute-launcher`) — `stack.sh`, `symon-compute.sh`, `fit.py`,
+    `host.sh storage` (`~/.config/symon-stacks/storage.env` + `rclone`), and
+    prebuilt PyTorch 2.17 CUDA 13.5 sm_120 wheels in `/home/google/stacks/.venv-src`.
+  - **Quantization & Native Inference Engines:**
+    `/home/google/stacks/symon-exllamav3` (`convert.py` EXL3 conversion & GPU runtime)
+    and `symon-llama.cpp` + `/home/google/Desktop/Antigravity-Projects/SyMonML-PyTorch-Build/engine/cpp/`
+    (`apply_symon_arch.py` for `general.architecture = "symon"`, `build_symon_stdio.sh`,
+    and `symon_stdio.cpp`).
+  - **Existing `stdio` Bridge & MinIO S3 Patterns:**
+    `/home/google/Desktop/Antigravity-Projects/KalshiLab/linuxfrontend/model_bridge.py`
+    (`StdioModelAdapter`), `SyMonML-PyTorch-Build/engine/api/stdio_server.py`, and
+    `/home/google/Desktop/Antigravity-Projects/KalshiLab/linuxfrontend/s3_storage.py`
+    (zero-dependency AWS SigV4 MinIO client).
 
-Similarly important, but not to the same degree: the rest of [`v1/worker/gpu/`](vllm/v1/worker/gpu), [`v1/engine/core_client.py`](vllm/v1/engine/core_client.py), [`v1/engine/input_processor.py`](vllm/v1/engine/input_processor.py), [`v1/engine/output_processor.py`](vllm/v1/engine/output_processor.py), the rest of [`v1/core/`](vllm/v1/core).
+### 1.4 Unified SyMoNeuRaL Auth, Caddy Routing, GPU Telemetry & Licensing
+- **Strip Upstream Branding:** Every web frontend and proxy (`symon-stage`,
+  `symon-iptv`, `symon-cast`, studios, consoles) MUST strip upstream branding and
+  retain `LICENSE-SYMON-SAYS.md` alongside `THIRD_PARTY_NOTICES.md` for legal
+  compliance with permissive MIT/BSD/Apache 2.0 upstream notices.
+- **Native SyMoNeuRaL Auth:** Reuse `/home/google/Desktop/Antigravity-Projects/KalshiLab/linuxfrontend/user_store.py`
+  (PBKDF2-HMAC-SHA256 in `~/.config/symon/users.json`, mode `0600`, outside git).
+  NEVER hijack frontend user login with external `github.com` redirects.
+- **Unified Caddy Routing:** Follow `/home/google/Desktop/Antigravity-Projects/symoneural-org/Caddyfile.symoneural-web`
+  and `KalshiLab/backend/caddy/Caddyfile.symoneural-kalshilab` (local Unix admin
+  socket `/run/caddy/admin.sock`, HSTS, `flush_interval -1` unbuffered streaming,
+  loopback `127.0.0.1` service binds behind our single SyMoNeuRaL gateway).
+- **Live GPU VRAM Telemetry:** Reuse `/home/google/Desktop/Antigravity-Projects/KalshiLab/linuxfrontend/hardware_telemetry.py`
+  (`nvidia-smi` live reads for VRAM MiB, utilization %, temperature C, power W,
+  P-state). NEVER display synthetic or estimated hardware numbers.
 
-### Bug Fixes
+---
 
-When diagnosing and fixing bugs, it is crucial to deeply understand the underlying reason for the problem and address it, rather than just fixing the symptoms. This could be a flaw or oversight in the design. Often the best place for the fix is a different component or layer than the one in which the bug materializes.
+## 2. Engineering Discipline, Security & Handover Rules
 
-Once the root cause is properly understood, consider whether it is a specific case of something more general that should be fixed, and check for similar or analogous occurrences of the same problem elsewhere in the codebase.
+- **Secret & Credential Hygiene:** Never commit API keys, private `.pem` files,
+  tokens, `~/.config/symon*` files, `.venv*`, `private/`, live trading ledgers,
+  raw model weights, or generated logs into git. Audit `.gitignore` and staged
+  diffs before every commit.
+- **Folder & Branch Discipline:** Respect repository boundaries (for example,
+  never modify `KalshiLab/bensoriginalcode/` without explicit owner approval, and
+  never overwrite active feature branches like `feat/fastapi-stdio-s3-studio` or
+  `feat/symon-compute-launcher`).
+- **Coding Style & Tests:** Use 4-space indentation in Python, `snake_case` for
+  functions/modules, `PascalCase` for classes, `UPPER_CASE` for constants, and
+  `Decimal` or integer cents for money. Run focused unit tests (`unittest` /
+  `pytest` / `bash -n`) before committing.
+- **Commits & Handover:** Use short, clear commit subjects. Before ending or
+  pausing a session, check `git status` and update repo handover notes in place
+  so any next agent can resume cleanly without context loss.
 
-### All Changes
+---
 
-For features, fixes, and optimizations alike, make changes as minimal and simple as possible. This applies both to the design and approach, which should be as elegant as possible, and to the actual lines of code and syntax. Choose syntax that minimizes the number of lines of code without hurting readability, taking the formatter rules and the 88-character line limit into account. Minimal means the simplest resulting codebase, not the smallest diff: a small refactor that removes a special case beats a shorter patch that adds one.
+## 3. Complete `symoneural` Organization Map (34 Repositories)
 
-Code on the steady-state model execution path must not add CPU/GPU synchronization (host reads of GPU tensors, blocking transfers, boolean-tensor indexing).
+### Tier 1: Media, Streaming & Vision Suite (`symon-main`)
+- `symon-pulse` (`https://github.com/symoneural/symon-pulse`) — Zero-HTTP `stdio` AI quantization, psycho-visual QP optimization & SVT-AV1 core encoder (`core-encoder/`, `neural-qp-pipe/`).
+- `symon-iptv` (`https://github.com/symoneural/symon-iptv`) — Bare-metal IPTV channel engine, local MinIO S3 storage sync & adaptive VOD `stdio` AV1 pipeline.
+- `symon-stage` (`https://github.com/symoneural/symon-stage`) — SyMoNeuRaL creator live streaming, OBS RTMP/SRT ingest, live chat & Live-to-VOD MinIO archiving.
+- `symon-cast` (`https://github.com/symoneural/symon-cast`) — Ultra-low-latency WebRTC/SRT/HLS/RTSP bare-metal edge router & `/iptv-routing` M3U8 distribution.
 
-Use code comments and docstrings sparingly and keep them minimal; in particular, avoid any historical context or decisions made while developing the change, which belong in the PR description.
+### Tier 2: Studios, Web Consoles & Orchestration
+- `KalshiLab` (`https://github.com/symoneural/KalshiLab`) — SyMoNeuRaL unified web gateway, native auth, RTX 5070 Ti telemetry, RavenCalc, MCP PKCE & KalshiLab trading desk (`bensoriginalcode/` isolated).
+- `symon-long-context-studio` (`https://github.com/symoneural/symon-long-context-studio`) — Primary bare-metal model studio (branch `feat/symon-compute-launcher`), VRAM fit (`fit.py`), HF/MinIO S3 model sync & ExLlamaV3/PyTorch stack builder.
+- `symon-multi-model-workflow-studio` (`https://github.com/symoneural/symon-multi-model-workflow-studio`) — Multi-model orchestration studio UI & pipeline coordinator.
+- `symon-local-model-runner` (`https://github.com/symoneural/symon-local-model-runner`) — Bare-metal local model execution runner.
+- `symon-model-training-studio` (`https://github.com/symoneural/symon-model-training-studio`) — Local fine-tuning, adapter training & dataset preparation studio.
+- `symon-offline-multimodal-server` (`https://github.com/symoneural/symon-offline-multimodal-server`) — Offline vision/audio/text multimodal inference runtime.
+- `symon-distributed-inference-cloud` (`https://github.com/symoneural/symon-distributed-inference-cloud`) — Multi-node private LAN/WireGuard distributed inference orchestration.
+- `symon-agent-serving-api` (`https://github.com/symoneural/symon-agent-serving-api`) — Agent orchestration & serving layer for SyMoNeuRaL workflows.
+- `symon-Multi-Model-Workflows` (`https://github.com/symoneural/symon-Multi-Model-Workflows`) — Multi-model workflow definitions and chained agent pipelines.
 
-### Workflow
+### Tier 3: Production Inference & NIM Stacks
+- `symon-sglang-nim-stack` (`https://github.com/symoneural/symon-sglang-nim-stack`) — SGLang production inference stack.
+- `symon-vllm-nim-stack` (`https://github.com/symoneural/symon-vllm-nim-stack`) — vLLM production inference stack.
+- `symon-lmdeploy-stack` (`https://github.com/symoneural/symon-lmdeploy-stack`) — LMDeploy TurboMind/PyTorch inference stack.
+- `symon-nim-deploy` (`https://github.com/symoneural/symon-nim-deploy`) — Bare-metal NIM deployment manifests & tooling.
+- `symon-dynamo` (`https://github.com/symoneural/symon-dynamo`) — Disaggregated serving & KV-cache routing runtime.
+- `symon-tabbyAPI` (`https://github.com/symoneural/symon-tabbyAPI`) — ExLlamaV3 inference host (rebranded model alias `symon`).
+- `symon-lms` (`https://github.com/symoneural/symon-lms`) — Local model management CLI & registry utilities.
 
-- **Before editing**, for anything beyond a trivial change, state the root cause or need, the existing mechanism you will extend, and any core files affected. If core files must change, first look for a design where they don't; when working interactively, agree on substantial core changes with the user before making them.
-- **Before finishing**, reread the full diff and remove anything not needed. Every line added to a core file must be justified.
-- **Before opening a PR** (drafts included) or requesting re-review, run the [`pr-checklist`](.agents/skills/pr-checklist/SKILL.md) skill and address its findings.
-
-## Contribution Policy (Mandatory)
-
-Breaching these rules can result in automatic banning.
-
-- **No duplicates.** Before proposing a PR, check open issues and PRs for the same work. If your approach is materially different, explain why in the issue.
-- **No busywork.** No one-off PRs for tiny edits (a single typo, style change, or mutable default); bundle mechanical cleanups with substantive work.
-- **Human accountability.** Pure agent PRs are not allowed. The human submitter must understand and defend the change end-to-end, review every changed line, and run the relevant tests.
-- **Fail closed.** If the work is duplicate or busywork, do not proceed; explain what is missing.
-
-PR description, commit, and documentation requirements are in the [agent workflow guide](docs/contributing/agent-workflow.md#pull-requests).
-
-## Commands
-
-Use `uv` and `.venv/bin/python`; never system `python3` or bare `pip`. For performance work, use Python 3.14.4+ or 3.13.13+, never 3.12 or older ([why](docs/contributing/agent-workflow.md#environment-setup)). Run `pre-commit run` before committing. Environment setup, tests, linting, docstring format, and commit conventions are in the [agent workflow guide](docs/contributing/agent-workflow.md).
-
-## Domain-Specific Guides
-
-Read the relevant guide before changing code in its area. If it conflicts with the requested change, stop and explain why.
-
-- **Tests (`tests/`)**: [`tests/AGENTS.md`](tests/AGENTS.md)
-- **Rust frontend (`rust/`)**: [`rust/AGENTS.md`](rust/AGENTS.md); Rust benchmark client: [`rust/src/bench/AGENTS.md`](rust/src/bench/AGENTS.md)
-- **C++/CUDA kernels (`csrc/`)**: [`csrc/AGENTS.md`](csrc/AGENTS.md)
-- **CUDA architecture selection** — Before changing architecture selection, kernel targets or `-gencode`
-  flags, you must read [`cmake/cuda_archs.cmake`](cmake/cuda_archs.cmake) and check the
-  shared architecture lists. Reuse or compose existing lists whenever they
-  match the kernel's requirements. Justify any new target or compiler version
-  with a specific instruction, dependency, or verified build constraint.
-- **KV offload core (`vllm/v1/kv_offload/`)**: [`vllm/v1/kv_offload/AGENTS.md`](vllm/v1/kv_offload/AGENTS.md)
-- **Offloading connector (`vllm/distributed/kv_transfer/kv_connector/v1/offloading/`, `vllm/distributed/kv_transfer/kv_connector/v1/offloading_connector.py`)**: [`vllm/distributed/kv_transfer/kv_connector/v1/offloading/AGENTS.md`](vllm/distributed/kv_transfer/kv_connector/v1/offloading/AGENTS.md)
-- **Output parsing**: [`vllm/parser/`](vllm/parser/AGENTS.md), [`vllm/reasoning/`](vllm/reasoning/AGENTS.md), [`vllm/tool_parsers/`](vllm/tool_parsers/AGENTS.md)
-- **Model Runner V2**: [development philosophy](docs/design/model_runner_v2.md#development-philosophy)
-- **Model implementations**: [model guide](docs/contributing/model/basic.md); some models have their own `AGENTS.md` (e.g. `specialized_decode/`)
-- **Security**: [`SECURITY.md`](SECURITY.md), [`docs/usage/security.md`](docs/usage/security.md), and the [`review-vllm-security`](.agents/skills/review-vllm-security/SKILL.md) skill
-- **Editing agent instructions**: [`docs/contributing/editing-agent-instructions.md`](docs/contributing/editing-agent-instructions.md)
+### Tier 4: Core Engines, Quantization & ML Runtimes
+- `symon-vllm` (`https://github.com/symoneural/symon-vllm`) — High-throughput PagedAttention inference engine.
+- `symon-vllm-gguf-plugin` (`https://github.com/symoneural/symon-vllm-gguf-plugin`) — GGUF loader plugin for `symon-vllm`.
+- `symon-llmfit` (`https://github.com/symoneural/symon-llmfit`) — Rust hardware & VRAM model-fit calculator.
+- `symon-sglang` (`https://github.com/symoneural/symon-sglang`) — Structured generation & RadixAttention runtime.
+- `symon-LocalAI` (`https://github.com/symoneural/symon-LocalAI`) — Multi-backend local AI runtime.
+- `symon-llama.cpp` (`https://github.com/symoneural/symon-llama.cpp`) — Core C++/CUDA GGUF quantization (`llama-quantize`) and `mtmd` vision engine.
+- `symon-pytorch` (`https://github.com/symoneural/symon-pytorch`) — Source-built PyTorch CUDA 13.5 sm_120 (RTX 5070 Ti Blackwell) runtime.
+- `symon-transformers` (`https://github.com/symoneural/symon-transformers`) — Model architectures, tokenizers & checkpoint conversion utilities.
+- `symon-lmdeploy` (`https://github.com/symoneural/symon-lmdeploy`) — AWQ/FP8 quantization & TurboMind runtime.
+- `symon-mlx` (`https://github.com/symoneural/symon-mlx`) — Apple Silicon array framework for partner/edge nodes.
+- `symon-exllamav3` (`https://github.com/symoneural/symon-exllamav3`) — EXL3 quantization (`convert.py`) & Blackwell CUDA inference kernel library.
+- `SyMonML-PyTorch-Build` (`https://github.com/symoneural/SyMonML-PyTorch-Build`) — Native C++ zero-HTTP `symon-stdio` engine, `apply_symon_arch.py` (`general.architecture = "symon"`), and SyMonML build suite.
+- `symon-mlx-lm` (`https://github.com/symoneural/symon-mlx-lm`) — MLX language model conversion & local runner.
+- `symon-ggml` (`https://github.com/symoneural/symon-ggml`) — Low-level tensor library underlying `symon-llama.cpp`.
